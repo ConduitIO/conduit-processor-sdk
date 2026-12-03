@@ -144,7 +144,7 @@ func cleanInput(input string) string {
 
 // Resolve resolves the reference to a field in the record. If the reference
 // cannot be resolved an error is returned. Resolving does not change the
-// record. If the field or its parents (a nil key or payload part, or a nil
+// record. If the field or its parents (nil metadata, a nil key or payload part, or a nil
 // nested field) do not exist, Get returns nil and Delete does nothing, and
 // Set or Rename create them as empty structured data first.
 // The returned reference can be used to set the value of the field.
@@ -291,7 +291,10 @@ func (r metadataReference) Set(val any) error {
 }
 
 func (r metadataReference) Delete() error {
-	r.rec.Metadata = opencdc.Metadata{} // reset metadata
+	// Invariant 6: deleting nil metadata changes nothing, so it stays nil.
+	if r.rec.Metadata != nil {
+		r.rec.Metadata = opencdc.Metadata{} // reset metadata
+	}
 	return nil
 }
 
@@ -299,12 +302,10 @@ func (r metadataReference) Rename(string) (Reference, error) {
 	return nil, fmt.Errorf("cannot rename .Metadata: %w", ErrRenameImmutableReference)
 }
 
+// walk does not touch the record. Invariant 6: nil metadata means the record
+// has none, so resolving a field must not turn it into an empty map. The map
+// is created by metadataFieldReference.Set and Rename only.
 func (r metadataReference) walk(field string) (Reference, error) {
-	if r.rec.Metadata == nil {
-		// create new metadata map so we can set the field
-		r.rec.Metadata = make(map[string]string)
-	}
-
 	return metadataFieldReference{rec: r.rec, field: field}, nil
 }
 
@@ -324,9 +325,10 @@ func (r metadataFieldReference) Get() any {
 func (r metadataFieldReference) Set(val any) error {
 	switch val := val.(type) {
 	case string:
+		r.ensureMetadata()
 		r.rec.Metadata[r.field] = val
 	case nil:
-		delete(r.rec.Metadata, r.field) // delete field
+		delete(r.rec.Metadata, r.field) // delete field, a no-op on nil metadata
 	default:
 		return fmt.Errorf("can't set type %T for .Metadata: %w", val, ErrUnexpectedType)
 	}
@@ -338,7 +340,15 @@ func (r metadataFieldReference) Delete() error {
 	return nil
 }
 
+// ensureMetadata creates the metadata map. Only writers call it.
+func (r metadataFieldReference) ensureMetadata() {
+	if r.rec.Metadata == nil {
+		r.rec.Metadata = make(map[string]string)
+	}
+}
+
 func (r metadataFieldReference) Rename(name string) (Reference, error) {
+	r.ensureMetadata()
 	_, ok := r.rec.Metadata[name]
 	if ok {
 		return nil, fmt.Errorf("cannot rename, field %q: %w", name, ErrFieldExists)
