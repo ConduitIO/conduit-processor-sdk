@@ -12,6 +12,7 @@ require (
 	github.com/twmb/go-cache v1.4.0
 	go.uber.org/mock v0.6.0
 	google.golang.org/protobuf v1.36.12
+	pgregory.net/rapid v1.3.0
 )
 
 require (
