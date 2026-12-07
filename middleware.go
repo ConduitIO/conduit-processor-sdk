@@ -217,24 +217,72 @@ func (p *processorWithSchemaDecode) Process(ctx context.Context, records []openc
 }
 
 // ProcessBatch implements the [BatchProcessor] surface for the schema-decode
-// middleware. It decodes every record's key and payload, then delegates to the
-// wrapped processor's ProcessBatch when it has one; otherwise it returns
-// [ErrNotBatchProcessor] so the caller falls back to [Processor.Process]. A
-// record that fails to decode rejects the whole batch (the decode step happens
-// before any processing, so no record is half-applied).
+// middleware. It decodes each record's key and payload separately and delegates
+// to the wrapped processor's ProcessBatch when it has one; otherwise it returns
+// [ErrNotBatchProcessor] so the caller falls back to [Processor.Process].
+//
+// A record that fails to decode gets an [ErrorRecord] in its own slot of the
+// result (named "record i: ..."), so Conduit nacks that record alone, usually
+// into the dead-letter queue, and the rest of the batch proceeds: the wrapped
+// processor is given only the records that decoded, and its results are put
+// back at their original indexes. The batch as a whole fails only when the
+// wrapped processor's ProcessBatch fails or returns a result of the wrong length
+// for the records it was given. Before v0.10.2 one undecodable record failed the
+// whole batch, so a poison record blocked its batch instead of reaching the DLQ.
 func (p *processorWithSchemaDecode) ProcessBatch(ctx context.Context, records []opencdc.Record) ([]ProcessedRecord, error) {
 	bp, ok := p.Processor.(BatchProcessor)
 	if !ok {
 		return nil, ErrNotBatchProcessor
 	}
 
+	// failed[i] is the decode error of record i, nil when it decoded. The slice
+	// is only allocated at the first failure, so a batch with no poison record
+	// costs nothing extra.
+	var failed []error
 	for i := range records {
 		if err := p.decodeRecord(ctx, &records[i]); err != nil {
-			return nil, fmt.Errorf("record %d: %w", i, err)
+			if failed == nil {
+				failed = make([]error, len(records))
+			}
+			failed[i] = fmt.Errorf("record %d: %w", i, err)
+		}
+	}
+	if failed == nil {
+		return bp.ProcessBatch(ctx, records) //nolint:wrapcheck // middleware shouldn't wrap errors
+	}
+
+	good := make([]opencdc.Record, 0, len(records))
+	for i, rec := range records {
+		if failed[i] == nil {
+			good = append(good, rec)
 		}
 	}
 
-	return bp.ProcessBatch(ctx, records) //nolint:wrapcheck // middleware shouldn't wrap errors
+	var processed []ProcessedRecord
+	if len(good) > 0 {
+		var err error
+		processed, err = bp.ProcessBatch(ctx, good)
+		if err != nil {
+			return nil, err //nolint:wrapcheck // middleware shouldn't wrap errors
+		}
+		// Invariant 3: a result that does not have one entry per record handed to
+		// the processor cannot be mapped back onto the batch; none of it is used.
+		if len(processed) != len(good) {
+			return nil, fmt.Errorf("processor ProcessBatch returned %d results for %d records", len(processed), len(good))
+		}
+	}
+
+	out := make([]ProcessedRecord, len(records))
+	next := 0
+	for i := range records {
+		if failed[i] != nil {
+			out[i] = ErrorRecord{Error: failed[i]}
+			continue
+		}
+		out[i] = processed[next]
+		next++
+	}
+	return out, nil
 }
 
 func (p *processorWithSchemaDecode) decodeRecord(ctx context.Context, rec *opencdc.Record) error {
