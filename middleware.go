@@ -252,7 +252,7 @@ func (p *processorWithSchemaDecode) ProcessBatch(ctx context.Context, records []
 	}
 
 	return processBatchSkipping(records, failed, func(good []opencdc.Record, _ []int) ([]ProcessedRecord, error) {
-		return bp.ProcessBatch(ctx, good) //nolint:wrapcheck // middleware shouldn't wrap errors
+		return bp.ProcessBatch(ctx, good)
 	})
 }
 
