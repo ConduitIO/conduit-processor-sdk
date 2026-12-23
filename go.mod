@@ -3,8 +3,8 @@ module github.com/conduitio/conduit-processor-sdk
 go 1.26.11
 
 require (
-	github.com/conduitio/conduit-commons v0.12.0
-	github.com/goccy/go-json v0.11.2
+	github.com/conduitio/conduit-commons v0.14.0
+	github.com/goccy/go-json v0.12.0
 	github.com/google/go-cmp v0.7.0
 	github.com/iskorotkov/avro/v2 v2.35.1
 	github.com/matryer/is v1.4.1

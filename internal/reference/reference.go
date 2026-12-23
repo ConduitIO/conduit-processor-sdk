@@ -130,8 +130,8 @@ func cleanInput(input string) string {
 		".payload":   ".Payload",
 		".key":       refKey,
 		".metadata":  ".Metadata",
-		".position":  refPosition,  //nolint:goconst // canonicalization token, clearest inline
-		".operation": refOperation, //nolint:goconst // canonicalization token, clearest inline
+		".position":  refPosition,
+		".operation": refOperation,
 	})
 	if strings.HasPrefix(input, ".Payload") {
 		input = replacePrefix(input, map[string]string{
