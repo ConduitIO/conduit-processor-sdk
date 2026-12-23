@@ -44,7 +44,7 @@ func hostCall(fn HostFunc, buf []byte) ([]byte, uint32, error) {
 		switch {
 		case cmdSize >= pprocutils.ErrorCodeStart:
 			// error codes
-			return nil, cmdSize, pprocutils.NewErrorFromCode(cmdSize)
+			return nil, cmdSize, pprocutils.NewErrorFromCode(cmdSize) //nolint:wrapcheck // the host error code is the error, nothing to wrap
 		case cmdSize > uint32(len(buf)) && i == 0: //nolint:gosec // no risk of overflow
 			// not enough memory, resize the buffer and try again
 			oldSize := uint32(len(buf)) //nolint:gosec // no risk of overflow
