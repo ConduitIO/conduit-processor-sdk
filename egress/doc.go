@@ -48,9 +48,12 @@
 //
 // # Redirects are not followed
 //
-// A 3xx response is returned to the caller as an ordinary [Response], never
-// followed automatically. A redirect to a non-allowlisted or private
-// Location therefore surfaces as a normal response, not a policy bypass.
+// A 3xx response is never followed automatically and is not returned to the
+// caller: the host's HTTP client refuses redirects, so [Do] fails with
+// [ErrForbidden] and no [Response] is delivered. A redirect to a
+// non-allowlisted or private Location therefore cannot be used as a policy
+// bypass. A processor that needs the redirect target must request that URL
+// explicitly, so it is checked against the allowlist on its own.
 //
 // # Responses are buffered and size-capped
 //

@@ -41,10 +41,12 @@ var (
 	// reach it at all.
 	ErrEgressDisabled = pprocutils.ErrHTTPEgressDisabled
 	// ErrForbidden is returned when the destination host, scheme, or
-	// resolved IP is not permitted by the host-enforced allowlist. This
-	// also covers the DNS-rebinding defense: a hostname that passed the
-	// allowlist can still be refused here if it resolves to a
-	// private/reserved address at dial time.
+	// resolved IP is not permitted by the host-enforced allowlist, or when
+	// the destination answers with a redirect (3xx), which is never
+	// followed and delivers no [Response]. This also covers the
+	// DNS-rebinding defense: a hostname that passed the allowlist can still
+	// be refused here if it resolves to a private/reserved address at dial
+	// time.
 	ErrForbidden = pprocutils.ErrHTTPForbidden
 	// ErrInvalidRequest is returned for a malformed request: an unparsable
 	// URL, a disallowed scheme, header injection (CRLF), or a header the
